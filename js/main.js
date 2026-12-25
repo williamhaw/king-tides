@@ -315,19 +315,36 @@ const STEPS = {
   explore: () => { stopAnim(); },
 };
 let activeStep = null;
+const narrow = () => innerWidth <= 760;
+const stepEls = () => [...document.querySelectorAll(".step")];
+function goStep(i) {
+  const els = stepEls(), el = els[Math.max(0, Math.min(els.length - 1, i))];
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  $("#story").scrollTo({ left: el.offsetLeft, behavior: reduce ? "auto" : "smooth" });
+}
 function watchSteps() {
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (!e.isIntersecting || mode !== "story") continue;
-      const id = e.target.dataset.step;
-      if (id === activeStep) continue;
-      activeStep = id;
-      document.querySelectorAll(".step").forEach((s) => s.classList.toggle("active", s === e.target));
-      STEPS[id]();
-      invalidate();
-    }
+  const activate = (el) => {
+    const id = el.dataset.step;
+    if (id === activeStep) return;
+    activeStep = id;
+    const els = stepEls(), i = els.indexOf(el);
+    els.forEach((s) => s.classList.toggle("active", s === el));
+    $("#pager-count").textContent = `${i + 1} / ${els.length}`;
+    $("#prev-btn").disabled = i === 0;
+    $("#next-btn").disabled = i === els.length - 1;
+    STEPS[id]();
+    invalidate();
+  };
+  // Wide screens: cards scroll up the page. Phones: cards sit in a sideways strip.
+  const page = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting && mode === "story" && !narrow()) activate(e.target);
   }, { rootMargin: "-45% 0px -45% 0px" });
-  document.querySelectorAll(".step").forEach((s) => io.observe(s));
+  const strip = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting && e.intersectionRatio >= 0.6 && mode === "story" && narrow()) activate(e.target);
+  }, { root: $("#story"), threshold: 0.6 });
+  stepEls().forEach((s) => { page.observe(s); strip.observe(s); });
+  $("#prev-btn").addEventListener("click", () => goStep(stepEls().findIndex((s) => s.dataset.step === activeStep) - 1));
+  $("#next-btn").addEventListener("click", () => goStep(stepEls().findIndex((s) => s.dataset.step === activeStep) + 1));
 }
 function setMode(m) {
   mode = m;
@@ -342,6 +359,7 @@ function setMode(m) {
     bayMap.map.scrollZoom.disable();
     activeStep = null;
     scrollTo(0, 0);
+    $("#story").scrollTo(0, 0);
   }
   bayMap.map.easeTo({ padding: mapPadding(), duration: 600 });
   setTimeout(() => { space.resize(); invalidate(); }, 50);

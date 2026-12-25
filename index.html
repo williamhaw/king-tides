@@ -35,7 +35,7 @@
     <div class="lg" id="lg-extra"><i class="sw sw-extra"></i><span>Dry at an average high tide, lower than the water now</span></div>
     <div class="lg" id="lg-noaa"><i class="sw sw-noaa"></i><span>NOAA mapped flooding at <b id="lg-noaa-ft"></b></span></div>
     <div class="lg" id="lg-low"><i class="sw sw-low"></i><span>NOAA: below that level but cut off from the Bay</span></div>
-    <div class="lg" id="lg-col"><i class="sw sw-col"></i><span>Water height at tide gauges (exaggerated)</span></div>
+    <div class="lg" id="lg-col"><i class="sw sw-col"></i><span>Water height at tide gauges (exaggerated). Pink once it is above the average high tide there</span></div>
     <p id="lg-note">Elevation fill ignores levees and tide gates, so it overstates flooding behind them. Illustrative only.</p>
   </div>
 </div>
@@ -51,7 +51,7 @@
     <h1>The highest tides of the year</h1>
     <p>A few times each winter the Bay rises higher than at any other time of year. These are <strong>king tides</strong>. This season's highest predicted tide at the Golden Gate is <strong data-v="kingLevel"></strong> on <strong data-v="kingDate"></strong>, about <strong data-v="kingAbove"></strong> above an average high tide.</p>
     <p>Nothing here is a storm. It is the Sun, the Moon and the shape of the Bay, on a schedule known years ahead.</p>
-    <p class="hint">Scroll to follow the water.</p>
+    <p class="hint"><span class="wide-only">Scroll</span><span class="narrow-only">Swipe</span> to follow the water.</p>
   </section>
 
   <section class="step" data-step="breathe">
@@ -62,7 +62,7 @@
 
   <section class="step" data-step="wave">
     <h2>The tide arrives as a wave</h2>
-    <p>High water does not happen everywhere at once. It enters at the Golden Gate and travels both ways. The columns show water height at tide gauges, greatly exaggerated.</p>
+    <p>High water does not happen everywhere at once. It enters at the Golden Gate and travels both ways. The columns show how high the water stands at each tide gauge, greatly exaggerated. A column is <span class="chip chip-ord"></span> blue while the water there is below that spot's average high tide and turns <span class="chip chip-extra"></span> pink once it rises above it.</p>
     <p>On the king tide, high water reaches <strong>Redwood City</strong> <strong data-v="lagRedwood"></strong> after San Francisco and stands <strong data-v="ampRedwood"></strong> higher, because the narrowing South Bay piles the wave up. It takes <strong data-v="lagChicago"></strong> to reach <strong>Port Chicago</strong> in Suisun Bay.</p>
   </section>
 
@@ -116,6 +116,7 @@
     <p class="note">Predictions are computed in your browser from NOAA's published tidal constituents. Observed levels, flood mapping and sea level scenarios are NOAA's. Elevation is from Mapzen terrain tiles; the basemap is OpenFreeMap and OpenStreetMap.</p>
   </section>
 </main>
+<nav id="pager" aria-label="Story steps"><button type="button" id="prev-btn">‹ Back</button><span id="pager-count"></span><button type="button" id="next-btn">Next ›</button></nav>
 
 <aside id="controls" class="panel" aria-label="Explorer controls">
   <div class="ctl">

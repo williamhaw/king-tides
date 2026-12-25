@@ -106,6 +106,7 @@ body[data-mode="explore"] #legend { top: calc(var(--top-h) + 12px); }
 .sw { flex: none; width: 14px; height: 14px; border-radius: 3px; margin-top: 1px; }
 .sw-ord { background: rgba(37, 125, 224, 0.5); }
 .sw-extra, .chip-extra { background: var(--extra); }
+.chip-ord { background: var(--series-1); }
 .sw-noaa { background: #2f5fb3; opacity: 0.8; }
 .sw-low { background: #6fbf4a; opacity: 0.8; }
 .sw-col { background: linear-gradient(to top, var(--series-1) 60%, var(--extra) 60%); width: 8px; margin-left: 3px; margin-right: 3px; }
@@ -221,7 +222,7 @@ body[data-scale="decades"] #decade-seg { visibility: visible; }
 #loading.done { opacity: 0; pointer-events: none; }
 
 /* ---------- small screens ---------- */
-#controls-btn { display: none; }
+#controls-btn, #pager, .narrow-only { display: none; }
 @media (max-width: 760px) {
   :root { --dock-h: 250px; }
   #dock { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; gap: 4px; padding: 8px 10px; }
@@ -235,13 +236,46 @@ body[data-scale="decades"] #decade-seg { visibility: visible; }
   #play-btn { min-width: 0; }
   #decade-seg { display: none; }
   body[data-scale="decades"] #decade-seg { display: inline-flex; }
-  #story { margin: 0 auto; }
-  .step { padding: 16px; }
-  .step h1 { font-size: 24px; }
+  /* Story on a phone: the map keeps the top of the screen to itself and the
+     cards become a swipeable caption strip between the map and the chart. */
+  body[data-mode="story"] { --dock-h: 188px; --cap-h: clamp(176px, 30svh, 250px); overflow: hidden; }
+  body[data-mode="story"] #stage { bottom: calc(var(--dock-h) + var(--cap-h)); }
+  body[data-mode="story"] #dock-controls, body[data-mode="story"] #legend { display: none; }
+  #story {
+    position: fixed; left: 0; right: 0; bottom: var(--dock-h); height: var(--cap-h); width: auto; margin: 0; padding: 0;
+    display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+    scrollbar-width: none; pointer-events: auto; background: var(--surface); border-top: 1px solid var(--border);
+  }
+  #story::-webkit-scrollbar { display: none; }
+  .step, .step:last-child {
+    flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; margin: 0; padding: 12px 16px 40px;
+    background: none; border: 0; border-radius: 0; box-shadow: none; opacity: 1; overflow-y: auto;
+    font-size: 14px; line-height: 1.42;
+  }
+  .step h1 { font-size: 21px; margin-bottom: 8px; }
+  .step h2 { font-size: 17px; margin-bottom: 6px; }
+  .step p { margin-bottom: 8px; }
+  .hint, .note { font-size: 12px; }
+  body[data-mode="story"] #pager {
+    display: flex; position: fixed; z-index: 12; left: 0; right: 0; bottom: var(--dock-h); height: 40px; padding: 0 10px 6px;
+    align-items: flex-end; justify-content: space-between; pointer-events: none;
+    background: linear-gradient(transparent, var(--surface) 55%);
+  }
+  #pager button { pointer-events: auto; padding: 4px 12px; font-size: 13px; }
+  #pager button:disabled { opacity: 0.35; }
+  #pager-count { font-size: 12px; color: var(--ink-2); padding-bottom: 5px; font-variant-numeric: tabular-nums; }
+  .wide-only { display: none; }
+  .narrow-only { display: inline; }
   #legend { width: 200px; font-size: 11px; padding: 8px; }
   #lg-note, #lg-col { display: none !important; }
-  #causes { left: 12px; right: 12px; bottom: 12px; width: auto; padding: 10px 12px; }
-  #causes small { display: none; }
+  #causes { left: 8px; right: 8px; bottom: 8px; width: auto; padding: 6px 10px 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  #causes h3, #causes small { display: none; }
+  /* keep the Sun and Moon clear of the meters underneath */
+  body[data-mode="story"] #space-canvas { height: calc(100% - 104px); }
+  body[data-mode="story"] #space-labels { bottom: 104px; }
+  .cause { margin-top: 4px; }
+  .cause.total { border-top: 0; padding-top: 0; }
+  .cause-head { font-size: 11.5px; }
   #controls { width: calc(100vw - 24px); max-height: 46vh; }
   body[data-mode="explore"] #controls-btn { display: inline-block; }
   body[data-mode="explore"][data-controls="off"] #controls { display: none; }
