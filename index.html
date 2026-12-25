@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>King tides in San Francisco Bay</title>
+<meta name="description" content="An interactive 3D look at how king tides work in San Francisco Bay, what they flood, and how sea level rise turns them into ordinary high tides.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+<link rel="stylesheet" href="css/style.css">
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/deck.gl@9.1.15/dist.min.js"></script>
+<script src="https://unpkg.com/d3@7.9.0/dist/d3.min.js"></script>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js" } }
+</script>
+</head>
+<body data-mode="story" data-stage="map">
+
+<div id="stage" aria-hidden="false">
+  <div id="map" role="application" aria-label="3D map of San Francisco Bay showing water level"></div>
+  <div id="space">
+    <canvas id="space-canvas" aria-label="Diagram of the Earth, Moon and Sun at the selected time"></canvas>
+    <div id="space-labels"></div>
+    <div id="causes" class="panel">
+      <h3>What is raising the tide</h3>
+      <div class="cause" id="cause-align"><div class="cause-head"><span>Sun and Moon lined up</span><b></b></div><div class="meter"><i></i></div><small></small></div>
+      <div class="cause" id="cause-moon"><div class="cause-head"><span>Moon's distance</span><b></b></div><div class="meter mid"><i></i></div><small></small></div>
+      <div class="cause" id="cause-sun"><div class="cause-head"><span>Sun's distance</span><b></b></div><div class="meter mid"><i></i></div><small></small></div>
+      <div class="cause total" id="cause-total"><div class="cause-head"><span>Combined tide-raising force</span><b></b></div><div class="meter"><i></i></div><small>Compared with an average spring tide. Not to scale; real tides lag the pull.</small></div>
+    </div>
+  </div>
+  <div id="legend" class="panel">
+    <div class="lg" id="lg-fill"><i class="sw sw-ord"></i><span>Lower than the water right now</span></div>
+    <div class="lg" id="lg-extra"><i class="sw sw-extra"></i><span>Dry at an average high tide, lower than the water now</span></div>
+    <div class="lg" id="lg-noaa"><i class="sw sw-noaa"></i><span>NOAA mapped flooding at <b id="lg-noaa-ft"></b></span></div>
+    <div class="lg" id="lg-low"><i class="sw sw-low"></i><span>NOAA: below that level but cut off from the Bay</span></div>
+    <div class="lg" id="lg-col"><i class="sw sw-col"></i><span>Water height at tide gauges (exaggerated)</span></div>
+    <p id="lg-note">Elevation fill ignores levees and tide gates, so it overstates flooding behind them. Illustrative only.</p>
+  </div>
+</div>
+
+<header id="topbar">
+  <a class="brand" href="#top">King tides · San Francisco Bay</a>
+  <span class="row"><button id="controls-btn" type="button">Controls</button><button id="mode-btn" type="button">Skip to explorer</button></span>
+</header>
+
+<main id="story">
+  <section class="step" data-step="intro" id="top">
+    <p class="kicker">San Francisco Bay</p>
+    <h1>The highest tides of the year</h1>
+    <p>A few times each winter the Bay rises higher than at any other time of year. These are <strong>king tides</strong>. This season's highest predicted tide at the Golden Gate is <strong data-v="kingLevel"></strong> on <strong data-v="kingDate"></strong>, about <strong data-v="kingAbove"></strong> above an average high tide.</p>
+    <p>Nothing here is a storm. It is the Sun, the Moon and the shape of the Bay, on a schedule known years ahead.</p>
+    <p class="hint">Scroll to follow the water.</p>
+  </section>
+
+  <section class="step" data-step="breathe">
+    <h2>Twice a day, the Bay fills and drains</h2>
+    <p>The chart below is the predicted water level at San Francisco over three days around the king tide. Two highs and two lows each day, and they are not equal: one high is higher, one low is lower.</p>
+    <p>On the map, blue marks ground that is lower than the water at that moment. Watch the mudflats along the edges of the Bay appear and vanish.</p>
+  </section>
+
+  <section class="step" data-step="wave">
+    <h2>The tide arrives as a wave</h2>
+    <p>High water does not happen everywhere at once. It enters at the Golden Gate and travels both ways. The columns show water height at tide gauges, greatly exaggerated.</p>
+    <p>On the king tide, high water reaches <strong>Redwood City</strong> <strong data-v="lagRedwood"></strong> after San Francisco and stands <strong data-v="ampRedwood"></strong> higher, because the narrowing South Bay piles the wave up. It takes <strong data-v="lagChicago"></strong> to reach <strong>Port Chicago</strong> in Suisun Bay.</p>
+  </section>
+
+  <section class="step" data-step="align">
+    <h2>Why some tides are bigger: alignment</h2>
+    <p>The Moon's gravity stretches the ocean into two bulges. The Sun does the same at a little under half the strength. At <strong>new and full moon</strong> the two line up and their bulges add: a spring tide. At the quarter moons they work at right angles and partly cancel.</p>
+    <p>That beat repeats every two weeks. You can see it as the ripples in the year chart below, where each point is the highest tide of one day.</p>
+  </section>
+
+  <section class="step" data-step="perigee">
+    <h2>A closer Moon pulls harder</h2>
+    <p>The Moon's orbit is an oval. At its closest, <em>perigee</em>, it is about 50,000 km nearer than at its farthest, and tidal pull grows with the <em>cube</em> of closeness. A close Moon pulls up to a quarter harder than average.</p>
+    <p>Perigee comes round every 27.6 days and the phases every 29.5, so the two drift in and out of step. They coincide in a run of a few months, twice a year. Those are the two humps in the year chart.</p>
+  </section>
+
+  <section class="step" data-step="king">
+    <h2>A king tide is everything at once</h2>
+    <p>On <strong data-v="kingDate"></strong> the Moon is <strong data-v="kingPhase"></strong> and <strong data-v="kingMoonKm"></strong> away, which makes its pull <strong data-v="kingMoonPull"></strong> stronger than average. The Earth is also near its closest point to the Sun, in early January, adding <strong data-v="kingSunPull"></strong> to the Sun's pull.</p>
+    <p>That is why the Bay Area's king tides fall in winter. The astronomy adds only a foot or so. What matters is where that foot goes.</p>
+  </section>
+
+  <section class="step" data-step="flood">
+    <h2>Where the extra foot goes</h2>
+    <p>This is the Manzanita junction in Mill Valley, where Highway 1 meets Highway 101. It floods on most king tides.</p>
+    <p><span class="chip chip-extra"></span> Pink marks ground that stays dry at an average high tide but sits below the water now. The page plays the three hours either side of the peak.</p>
+    <p class="note">The fill simply compares ground height with water height. It ignores levees, so treat it as a sketch.</p>
+  </section>
+
+  <section class="step" data-step="official">
+    <h2>Low ground rings the whole Bay</h2>
+    <p>Much of the shoreline was marsh that has been diked, drained and built on. Around Highway 37, Alviso, Foster City and both airports, large areas sit below high tide and rely on levees.</p>
+    <p>The overlay is <strong>NOAA's own flood mapping</strong> for water <strong data-v="noaaFt"></strong> above average high tide. Blue is where NOAA expects water. Green is ground below that level that NOAA judges to be cut off from the Bay, usually by a levee.</p>
+  </section>
+
+  <section class="step" data-step="weather">
+    <h2>Weather adds to the prediction</h2>
+    <p>Tide tables assume calm, average conditions. Low air pressure, onshore wind, river flow and a warm El Niño ocean all raise the real water above the predicted line, sometimes by a foot or more.</p>
+    <p data-v="obsText">The orange line shows what NOAA's San Francisco gauge has actually measured over the last few days, next to the prediction.</p>
+  </section>
+
+  <section class="step" data-step="future">
+    <h2>Today's king tide is tomorrow's ordinary tide</h2>
+    <p>Sea level at San Francisco is rising. On NOAA's Intermediate scenario, the <em>everyday</em> high tide reaches the height of this season's king tide around <strong data-v="crossYear"></strong>. King tides by then will be that much higher again.</p>
+    <p>The chart now spans a century. The wobble in the top line is the Moon's 18.6-year cycle; the climb is the sea. The map shows a king tide with the sea level of <strong data-v="futureYear"></strong>.</p>
+  </section>
+
+  <section class="step" data-step="explore">
+    <h2>Explore it yourself</h2>
+    <p>Pick any date, any gauge and any amount of sea level rise. Drag on the chart to move through time and switch between a day, a year and a century.</p>
+    <p><button id="explore-btn" type="button" class="primary">Open the explorer</button></p>
+    <p class="note">Predictions are computed in your browser from NOAA's published tidal constituents. Observed levels, flood mapping and sea level scenarios are NOAA's. Elevation is from Mapzen terrain tiles; the basemap is OpenFreeMap and OpenStreetMap.</p>
+  </section>
+</main>
+
+<aside id="controls" class="panel" aria-label="Explorer controls">
+  <div class="ctl">
+    <label for="date-input">Date</label>
+    <div class="row"><input type="date" id="date-input" min="2000-01-01" max="2100-12-31"><button type="button" id="king-btn" title="Jump to this season's highest predicted tide">King tide</button><button type="button" id="now-btn">Now</button></div>
+  </div>
+  <div class="ctl">
+    <label for="gauge-select">Tide gauge</label>
+    <select id="gauge-select"></select>
+  </div>
+  <div class="ctl">
+    <label for="slr-input">Sea level rise <output id="slr-out"></output></label>
+    <input type="range" id="slr-input" min="0" max="2" step="0.01" value="0">
+    <div class="row"><select id="scenario-select" aria-label="NOAA sea level scenario"></select><small id="slr-year"></small></div>
+  </div>
+  <div class="ctl">
+    <span class="lbl">Flood map</span>
+    <div class="seg" id="flood-seg" role="group" aria-label="Flood map">
+      <button type="button" data-v="fill">Elevation fill</button><button type="button" data-v="official">NOAA</button><button type="button" data-v="both">Both</button>
+    </div>
+  </div>
+  <div class="ctl">
+    <span class="lbl">Jump to</span>
+    <div class="chips" id="places"></div>
+  </div>
+  <div class="ctl row">
+    <label class="check"><input type="checkbox" id="gauges-check" checked> Gauge columns</label>
+    <label class="check"><input type="checkbox" id="space-check" checked> Sun and Moon</label>
+  </div>
+</aside>
+
+<footer id="dock">
+  <div id="readout">
+    <div id="ro-date"></div>
+    <div id="ro-level"><b></b><span></span></div>
+    <div id="ro-sub"></div>
+    <div id="ro-moon"></div>
+  </div>
+  <div id="chart-wrap">
+    <div id="chart-head">
+      <span id="chart-title"></span>
+      <span id="chart-legend"></span>
+    </div>
+    <svg id="chart" role="img"></svg>
+    <div id="tip" hidden></div>
+  </div>
+  <div id="dock-controls">
+    <div class="seg" id="scale-seg" role="group" aria-label="Time scale">
+      <button type="button" data-v="day">Day</button><button type="button" data-v="year">Year</button><button type="button" data-v="decades">Century</button>
+    </div>
+    <div class="seg" id="decade-seg" role="group" aria-label="Century chart">
+      <button type="button" data-v="levels">Levels</button><button type="button" data-v="days">Flood days</button>
+    </div>
+    <div class="row">
+      <button type="button" id="play-btn" aria-label="Play">▶ Play</button>
+      <div class="seg" id="unit-seg" role="group" aria-label="Units"><button type="button" data-v="ft">ft</button><button type="button" data-v="m">m</button></div>
+    </div>
+  </div>
+</footer>
+
+<div id="loading">Computing tides…</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
