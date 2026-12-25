@@ -147,33 +147,45 @@ function invalidate() { if (!dirty) { dirty = true; requestAnimationFrame(render
 
 function render() {
   dirty = false;
-  const g = S.gauge, lv = g.level(S.time) + S.slr, above = lv - g.mhhw, s = sky(S.time);
+  const g = S.gauge, s = sky(S.time);
+  // At the year scale each step is a day, so the readout and map show that day's
+  // highest tide instead of whatever instant the cursor happens to sit on.
+  let tEff = S.time;
+  const byDay = S.scale === "year";
+  if (byDay) {
+    const d = yearFor(g, S.time);
+    tEff = d.times[Math.max(0, Math.min(d.days - 1, Math.floor((S.time - d.t0) / DAY)))];
+  }
+  const lv = g.level(tEff) + S.slr, above = lv - g.mhhw;
   // readout
-  $("#ro-date").textContent = fmtTime(S.time);
-  $("#ro-level b").textContent = toUnit(lv).toFixed(S.units === "ft" ? 1 : 2);
-  $("#ro-level span").textContent = `${S.units} at ${g.name}`;
+  text("#ro-date", byDay ? `${dfLong.format(tEff)}, ${localYear(tEff)}` : fmtTime(S.time));
+  text("#ro-level b", toUnit(lv).toFixed(S.units === "ft" ? 1 : 2));
+  text("#ro-level span", byDay ? `${S.units} · day's highest tide` : `${S.units} at ${g.name}`);
   const sub = $("#ro-sub");
   sub.textContent = `${fmtLen(Math.abs(above))} ${above >= 0 ? "above" : "below"} average high tide` + (S.slr > 0.005 ? ` · with ${fmtLen(S.slr)} of sea level rise` : "");
   sub.classList.toggle("above", above >= 0);
   const pull = Math.round((s.moonPull - 1) * 100);
-  $("#ro-moon").textContent = `${phaseName(s.elong)} · Moon's pull ${pull >= 0 ? "+" : "−"}${Math.abs(pull)}% vs average`;
+  text("#ro-moon", `${phaseName(s.elong)} · Moon's pull ${pull >= 0 ? "+" : "−"}${Math.abs(pull)}% vs average`);
 
   // chart
   const key = [S.scale, g.id, S.units, Math.round(S.slr * 200), S.scenario, S.decadeView, obsVersion,
     S.scale === "day" ? localMidnight(S.time) : S.scale === "year" ? seasonStart(S.time) : ""].join("|");
   if (key !== chartKey) { chartKey = key; chart.draw(); } else chart.cursor();
 
-  // map
+  // map (skipped while the Sun and Moon scene covers it)
   const navd = (gg, level) => level - gg.navd;
-  bayMap.setWater(navd(g, lv), navd(g, g.mhhw));
   const ft = above < -0.08 ? null : Math.max(0, Math.min(10, Math.round((above / FT) * 2) / 2));
-  bayMap.setOfficial(ft);
-  const levels = {};
-  for (const gg of gauges) {
-    const l = gg.level(S.time) + S.slr;
-    levels[gg.id] = { navd: navd(gg, l), above: l - gg.mhhw, text: fmtLevel(l) };
+  const mapHidden = mode === "story" && document.body.dataset.stage === "space";
+  if (!mapHidden) {
+    bayMap.setWater(navd(g, lv), navd(g, g.mhhw));
+    bayMap.setOfficial(ft);
+    const levels = {};
+    for (const gg of gauges) {
+      const l = gg.level(tEff) + S.slr;
+      levels[gg.id] = { navd: navd(gg, l), above: l - gg.mhhw, text: fmtLevel(l) };
+    }
+    bayMap.setGauges(levels, g.id);
   }
-  bayMap.setGauges(levels, g.id);
   $("#lg-noaa-ft").textContent = ft == null ? "" : `${ft} ft above average high tide`;
   $("#lg-noaa").style.display = $("#lg-low").style.display = S.flood !== "fill" && ft != null ? "" : "none";
   $("#lg-fill").style.display = $("#lg-extra").style.display = $("#lg-note").style.display = S.flood !== "official" ? "" : "none";
@@ -182,30 +194,35 @@ function render() {
   // space scene and cause meters
   const spaceOn = mode === "story" ? document.body.dataset.stage === "space" : S.space;
   if (spaceOn) {
-    space.render(S.time, s, sky);
+    space.render(S.time, s, sky, { realSpin: S.scale === "day" });
     const align = (Math.cos((2 * s.elong * Math.PI) / 180) + 1) / 2;
     meter("#cause-align", align, `${Math.round(align * 100)}%`, phaseName(s.elong));
     const mp = s.moonPull - 1, sp = s.sunPull / 0.46 - 1;
-    meter("#cause-moon", 0.5 + mp / 0.6, pct(mp), `${Math.round(s.moonKm / 100) * 100} km; average ${MOON_MEAN_KM} km`.replace(/\B(?=(\d{3})+(?!\d))/g, ","), true);
-    meter("#cause-sun", 0.5 + sp / 0.6, pct(sp), `${(s.sunAU * 149.6).toFixed(1)} million km; closest in early January`, true);
+    meter("#cause-moon", 0.5 + mp / 0.6, pct(mp), `${Math.round(s.moonKm / 1000) * 1000} km; average ${MOON_MEAN_KM} km`.replace(/\B(?=(\d{3})+(?!\d))/g, ","), true);
+    meter("#cause-sun", 0.5 + sp / 0.6, pct(sp), `${(s.sunAU * 149.6).toFixed(0)} million km; closest in early January`, true);
     meter("#cause-total", s.combined / 1.85, `${Math.round((s.combined / 1.46) * 100)}%`);
   }
-  for (const el of document.querySelectorAll('[data-v="futureYear"]')) el.textContent = S.year;
-  for (const el of document.querySelectorAll('[data-v="noaaFt"]')) el.textContent = ft == null ? "at" : `${ft} ft`;
+  for (const el of liveEls.futureYear) setText(el, String(S.year));
+  for (const el of liveEls.noaaFt) setText(el, ft == null ? "at" : `${ft} ft`);
   if (document.activeElement !== $("#date-input")) $("#date-input").value = local(S.time).toISOString().slice(0, 10);
   if (document.activeElement !== $("#slr-input")) $("#slr-input").value = Math.max(0, S.slr);
   $("#slr-out").textContent = S.slr < 0.005 && S.slr > -0.005 ? "none" : `${S.slr > 0 ? "+" : "−"}${fmtLen(Math.abs(S.slr))}`;
   const fy = yearForSlr(S.slr);
   $("#slr-year").textContent = S.slr <= 0.005 ? "today's sea level" : fy ? `reached about ${Math.round(fy)}` : "beyond 2150";
 }
+// Only touch the DOM when the text actually changes; these run every frame.
+function setText(el, v) { if (el._t !== v) { el._t = v; el.textContent = v; } }
+const elCache = {};
+function text(sel, v) { setText((elCache[sel] ||= $(sel)), v); }
+const liveEls = { futureYear: [...document.querySelectorAll('[data-v="futureYear"]')], noaaFt: [...document.querySelectorAll('[data-v="noaaFt"]')] };
 const pct = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(Math.round(v * 100))}%`;
 function meter(sel, frac, value, note, mid) {
   const el = $(sel), f = Math.max(0, Math.min(1, frac));
-  el.querySelector("b").textContent = value;
+  setText(el.querySelector("b"), value);
   const bar = el.querySelector("i");
   if (mid) { bar.style.left = `${Math.min(50, f * 100)}%`; bar.style.width = `${Math.abs(f - 0.5) * 100}%`; }
   else bar.style.width = `${f * 100}%`;
-  if (note != null) el.querySelector("small").textContent = note;
+  if (note != null) setText(el.querySelector("small"), note);
 }
 
 // -------------------------------------------------------------- animation
@@ -284,8 +301,8 @@ const STEPS = {
   intro: () => base({ place: "bay" }),
   breathe: () => { base({ place: "bay" }); animate(sweep(king.t - 18 * HOUR, king.t + 18 * HOUR), 26000); },
   wave: () => { base({ place: "wave" }); animate(sweep(king.t - 7 * HOUR, king.t + 6 * HOUR), 16000); },
-  align: () => { base({ stage: "space", scale: "year" }); animate(sweep(king.t - 15 * DAY, king.t + 15 * DAY), 26000); },
-  perigee: () => { const d = yearFor(sf, king.t); base({ stage: "space", scale: "year" }); animate(sweep(d.t0, d.t0 + d.days * DAY - HOUR), 32000); },
+  align: () => { base({ stage: "space", scale: "year" }); animate(sweep(king.t - 15 * DAY, king.t + 15 * DAY), 36000); },
+  perigee: () => { const d = yearFor(sf, king.t); base({ stage: "space", scale: "year" }); animate(sweep(d.t0, Math.min(d.t0 + d.days * DAY - HOUR, king.t + 20 * DAY)), 60000); },
   king: () => base({ stage: "space", scale: "year" }),
   flood: () => { base({ place: "manzanita" }); animate(sweep(king.t - 3 * HOUR, king.t + 3 * HOUR), 9000, { yoyo: true }); },
   official: () => base({ place: "hwy37", flood: "both" }),

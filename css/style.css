@@ -2,7 +2,7 @@
   color-scheme: light;
   --page: #f4f5f6;
   --surface: #ffffff;
-  --surface-a: rgba(255, 255, 255, 0.92);
+  --surface-a: rgba(255, 255, 255, 0.95);
   --ink: #191919;
   --ink-2: #666666;
   --grid: #e7e7e7;
@@ -24,7 +24,7 @@
     color-scheme: dark;
     --page: #0b0b0b;
     --surface: #191919;
-    --surface-a: rgba(25, 25, 25, 0.9);
+    --surface-a: rgba(25, 25, 25, 0.94);
     --ink: #efefef;
     --ink-2: #9c9c9c;
     --grid: #303030;
@@ -66,7 +66,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
 select, input[type="date"] { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; min-width: 0; }
 input[type="range"] { width: 100%; accent-color: var(--series-1); }
 .row { display: flex; gap: 6px; align-items: center; }
-.panel { background: var(--surface-a); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); backdrop-filter: blur(8px); }
+.panel { background: var(--surface-a); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
 
 /* ---------- stage ---------- */
 #stage { position: fixed; inset: 0 0 var(--dock-h) 0; }
@@ -134,7 +134,7 @@ body[data-mode="explore"] #legend { top: calc(var(--top-h) + 12px); }
 body[data-mode="explore"] #story { display: none; }
 .step {
   pointer-events: auto; margin: 0 0 80vh; padding: 20px 22px;
-  background: var(--surface-a); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); backdrop-filter: blur(8px);
+  background: var(--surface-a); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
   opacity: 0.35; transition: opacity 0.4s;
 }
 .step.active { opacity: 1; }
@@ -175,6 +175,7 @@ body[data-mode="explore"] #controls { display: block; }
 }
 #readout { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
 #ro-date { font-size: 13px; color: var(--ink-2); }
+#readout, .cause-head b, #space-labels { font-variant-numeric: tabular-nums; }
 #ro-level b { font-size: 34px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
 #ro-level span { font-size: 13px; color: var(--ink-2); margin-left: 6px; }
 #ro-sub { font-size: 13px; }

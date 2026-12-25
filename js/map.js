@@ -192,7 +192,8 @@ export class BayMap {
     const far = this.map.getZoom() < 12.3; // columns are a whole-Bay device; hide them up close
     for (const g of this.gauges) {
       const m = this.markers[g.id], l = levels[g.id];
-      m.el.innerHTML = `${g.name} <b>${l.text}</b>`;
+      const html = `${g.name} <b>${l.text}</b>`;
+      if (m.html !== html) { m.html = html; m.el.innerHTML = html; }
       m.el.classList.toggle("sel", g.id === selectedId);
       m.el.style.display = this.showColumns ? "" : "none";
     }

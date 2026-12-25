@@ -5,8 +5,8 @@ import { MOON_MEAN_KM } from "./tide.js";
 
 const RAD = Math.PI / 180;
 const TEX = "https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/";
-const MOON_R = 4, MOON_EXAG = 4; // scene radius of the mean orbit; exaggeration of distance changes
-const SUN_R = 7, SUN_EXAG = 10;
+const MOON_R = 4, MOON_EXAG = 3.2; // scene radius of the mean orbit; exaggeration of distance changes
+const SUN_R = 7.3, SUN_EXAG = 8;
 const J2000 = Date.UTC(2000, 0, 1, 12);
 const SF = { lat: 37.8, lon: -122.45 };
 
@@ -43,7 +43,7 @@ export class SpaceScene {
     // Ocean shell, deformed each frame by the Moon's and Sun's pull.
     this.shellGeo = new THREE.SphereGeometry(1, 48, 24);
     this.shellBase = this.shellGeo.attributes.position.array.slice();
-    this.shell = new THREE.Mesh(this.shellGeo, new THREE.MeshBasicMaterial({ color: 0x338ced, transparent: true, opacity: 0.28, depthWrite: false }));
+    this.shell = new THREE.Mesh(this.shellGeo, new THREE.MeshBasicMaterial({ color: 0x338ced, transparent: true, opacity: 0.36, depthWrite: false }));
     this.scene.add(this.shell);
 
     const moonMat = new THREE.MeshStandardMaterial({ color: 0xbdbdbd, roughness: 1 });
@@ -74,13 +74,21 @@ export class SpaceScene {
     this.scene.add(this.sunLine, this.moonLine);
 
     this.labels = {};
-    for (const k of ["moon", "sun", "sf", "mean"]) {
+    // Markers for the nearest and farthest points of the Moon's current orbit.
+    this.peri = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), new THREE.MeshBasicMaterial({ color: 0xe24d8b }));
+    this.apo = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: 0x8a8f98 }));
+    this.scene.add(this.peri, this.apo);
+    for (const k of ["moon", "sun", "sf", "mean", "peri", "apo"]) {
       const s = document.createElement("span");
       labelsEl.appendChild(s);
       this.labels[k] = s;
     }
     this.labels.sf.textContent = "San Francisco";
     this.labels.mean.textContent = "average distance";
+    this.labels.peri.textContent = "closest";
+    this.labels.apo.textContent = "farthest";
+    this.spin = 0;
+    this.lastFrame = performance.now();
     this.orbitKey = null;
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
@@ -102,7 +110,7 @@ export class SpaceScene {
     this.camera.position.set(Math.sin(az) * rh - rx * off, dist * 0.88, Math.cos(az) * rh - rz * off);
     this.camera.lookAt(-rx * off, 0, -rz * off);
     this.small = w < 420;
-    if (this.last) this.render(this.last.t, this.last.sky, this.last.skyAt);
+    if (this.last) this.render(this.last.t, this.last.sky, this.last.skyAt, this.last.opts);
   }
 
   setTheme(theme) {
@@ -114,8 +122,15 @@ export class SpaceScene {
   moonPos(s) { return dir(s.moonLon, MOON_R * (1 + ((s.moonKm - MOON_MEAN_KM) / MOON_MEAN_KM) * MOON_EXAG)); }
 
   /** t: epoch ms, s: sky(t), skyAt: function giving sky() at another time (to draw the current orbit). */
-  render(t, s, skyAt) {
-    this.last = { t, sky: s, skyAt };
+  /**
+   * t: epoch ms, s: sky(t), skyAt: sky() at another time (to draw the current orbit).
+   * opts.realSpin: show the Earth's true rotation. When time is moving by days per
+   * second that rotation strobes, so otherwise the Earth turns slowly for show.
+   */
+  render(t, s, skyAt, opts = { realSpin: true }) {
+    this.last = { t, sky: s, skyAt, opts };
+    const now = performance.now(), dtReal = Math.min(100, now - this.lastFrame);
+    this.lastFrame = now;
     const moon = this.moonPos(s);
     const sunDir = dir(s.sunLon);
     const sun = sunDir.clone().multiplyScalar(SUN_R * (1 + (s.sunAU - 1) * SUN_EXAG));
@@ -127,26 +142,37 @@ export class SpaceScene {
     this.sunLine.geometry.setFromPoints([sunDir.clone().multiplyScalar(1.5), sun.clone().sub(sunDir.clone().multiplyScalar(0.9))]);
     this.moonLine.geometry.setFromPoints([moon.clone().normalize().multiplyScalar(1.5), moon.clone().multiplyScalar(1 - 0.4 / moon.length())]);
 
-    // Earth's spin: Greenwich faces right ascension GMST.
-    const n = (t - J2000) / 86400e3;
-    this.earth.rotation.y = ((280.46061837 + 360.98564736629 * n) % 360) * RAD;
-
-    // The Moon's path over the surrounding 27.6 days, redrawn when the day changes.
-    const key = Math.floor(t / 86400e3);
-    if (key !== this.orbitKey) {
-      this.orbitKey = key;
-      const pts = [];
-      for (let i = 0; i <= 96; i++) pts.push(this.moonPos(skyAt(t + (i / 96 - 0.5) * 27.55 * 86400e3)));
-      this.orbit.geometry.setFromPoints(pts);
+    if (opts.realSpin) {
+      // Greenwich faces right ascension GMST.
+      const n = (t - J2000) / 86400e3;
+      this.earth.rotation.y = ((280.46061837 + 360.98564736629 * n) % 360) * RAD;
+    } else {
+      this.spin += dtReal * 0.00025;
+      this.earth.rotation.y = this.spin;
     }
+    this.sf.visible = !!opts.realSpin;
+
+    // The Moon's path over the surrounding 27.6 days, and its nearest and farthest points.
+    const pts = [];
+    let near = null, far = null;
+    for (let i = 0; i <= 120; i++) {
+      const p = this.moonPos(skyAt(t + (i / 120 - 0.5) * 27.55 * 86400e3));
+      pts.push(p);
+      const r = p.lengthSq();
+      if (!near || r < near.lengthSq()) near = p;
+      if (!far || r > far.lengthSq()) far = p;
+    }
+    this.orbit.geometry.setFromPoints(pts);
+    this.peri.position.copy(near);
+    this.apo.position.copy(far);
 
     // Equilibrium ocean shape: each body stretches the shell along its own axis.
     const m = moon.clone().normalize(), base = this.shellBase, pos = this.shellGeo.attributes.position.array;
-    const km_ = 0.16 * s.moonPull, ks = 0.16 * s.sunPull;
+    const km_ = 0.22 * s.moonPull, ks = 0.22 * s.sunPull;
     for (let i = 0; i < pos.length; i += 3) {
       const x = base[i], y = base[i + 1], z = base[i + 2];
       const cm = x * m.x + z * m.z, cs = x * sunDir.x + z * sunDir.z;
-      const r = 1.1 + km_ * (1.5 * cm * cm - 0.5) + ks * (1.5 * cs * cs - 0.5);
+      const r = 1.16 + km_ * (1.5 * cm * cm - 0.5) + ks * (1.5 * cs * cs - 0.5);
       pos[i] = x * r; pos[i + 1] = y * r; pos[i + 2] = z * r;
     }
     this.shellGeo.attributes.position.needsUpdate = true;
@@ -160,14 +186,19 @@ export class SpaceScene {
       el.style.left = `${(p.x * 0.5 + 0.5) * w + dx}px`;
       el.style.top = `${(-p.y * 0.5 + 0.5) * h + dy}px`;
     };
-    const kmTxt = `${Math.round(s.moonKm / 100) * 100}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-    this.labels.moon.innerHTML = this.small ? "<b>Moon</b>" : `<b>Moon</b> ${kmTxt} km`;
-    this.labels.sun.innerHTML = this.small ? "<b>Sun</b>" : `<b>Sun</b> ${(s.sunAU * 149.6).toFixed(1)} million km`;
+    const step = opts.realSpin ? 100 : 1000;
+    const kmTxt = `${Math.round(s.moonKm / step) * step}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    const set = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; } };
+    set(this.labels.moon, this.small ? "<b>Moon</b>" : `<b>Moon</b> ${kmTxt} km`);
+    set(this.labels.sun, this.small ? "<b>Sun</b>" : `<b>Sun</b> ${(s.sunAU * 149.6).toFixed(opts.realSpin ? 1 : 0)} million km`);
     place(this.labels.moon, moon, 0, -26);
     place(this.labels.sun, sun, 0, -38);
     const sfWorld = this.sf.getWorldPosition(new THREE.Vector3());
     const facing = sfWorld.clone().normalize().dot(this.camera.position.clone().normalize()) > 0.1;
-    place(this.labels.sf, sfWorld, 0, -12, facing && !this.small);
-    place(this.labels.mean, dir(s.moonLon + 150, MOON_R), 0, 12, !this.small);
+    place(this.labels.sf, sfWorld, 0, -12, facing && !this.small && !!opts.realSpin);
+    place(this.labels.mean, dir(205, MOON_R), 0, 14, !this.small);
+    // Hide the closest/farthest labels when the Moon itself is sitting on them.
+    place(this.labels.peri, near, 0, 16, !this.small && near.distanceTo(moon) > 0.9);
+    place(this.labels.apo, far, 0, 16, !this.small && far.distanceTo(moon) > 0.9);
   }
 }
