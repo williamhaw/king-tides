@@ -126,10 +126,29 @@ function selectKing(i) {
 const obsCache = new Map();
 let obsVersion = 0;
 const noaaDate = (t) => new Date(t).toISOString().slice(0, 16).replace(/-/g, "").replace("T", " ");
+// data/cache.json is a snapshot of the live data (see tools/refresh_cache.py).
+// The page reads it first and only calls NOAA or Open-Meteo for what it lacks.
+let snap = {};
+const SNAP_LAG = 90 * 60e3;   // a snapshot this close to "now" counts as live water levels
+const SNAP_WAVES = 12 * HOUR; // and one this recent counts as the current wave forecast
+function snapObserved(g, t0, t1) {
+  if (snap.unmeasured?.includes(g.id)) return [];
+  const end = Math.min(t1, Date.now());
+  for (const s of snap.observed?.[g.id] || []) {
+    if (s.t0 > t0 + s.step || s.t0 + (s.v.length - 1) * s.step < end - SNAP_LAG) continue;
+    const rows = [];
+    for (let i = Math.max(0, Math.ceil((t0 - s.t0) / s.step)); i < s.v.length && s.t0 + i * s.step <= t1; i++)
+      if (s.v[i] != null) rows.push({ t: s.t0 + i * s.step, v: s.v[i] });
+    return rows;
+  }
+  return null;
+}
 function observed(g, t0, t1) {
   if (t0 > Date.now()) return null;
   const key = `${g.id}:${t0}`;
   if (obsCache.has(key)) return obsCache.get(key);
+  const saved = snapObserved(g, t0, t1);
+  if (saved) { obsCache.set(key, saved); if (g === sf && t1 > Date.now()) describeWeather(saved); return saved; }
   obsCache.set(key, null);
   const url = `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=${encodeURIComponent(noaaDate(t0))}&end_date=${encodeURIComponent(noaaDate(Math.min(t1, Date.now())))}&station=${g.id}&product=water_level&datum=MLLW&time_zone=gmt&units=metric&format=json&application=king-tides-page`;
   fetch(url).then((r) => r.json()).then((j) => {
@@ -151,12 +170,19 @@ function dayData() {
 // It only reaches from about three months back to a week ahead.
 const BIG_WAVES = 3; // metres; this page's own rule of thumb for "big"
 let swell = null, swellVersion = 0; // null = loading, false = unavailable
+function setSwell(t0, h, p) { swell = { t0, t1: t0 + (h.length - 1) * HOUR, h, p }; }
 function loadSwell() {
+  const done = () => { swellVersion++; fillCoast(); invalidate(); };
+  const w = snap.waves;
+  if (w && Date.now() - snap.fetched < SNAP_WAVES) { setSwell(w.t0, w.h, w.p); return done(); }
   fetch("https://marine-api.open-meteo.com/v1/marine?latitude=37.5&longitude=-122.55&hourly=wave_height,wave_period&past_days=92&forecast_days=8&timezone=GMT")
     .then((r) => r.json()).then((j) => {
-      const h = j.hourly, t0 = Date.parse(`${h.time[0]}:00Z`);
-      swell = { t0, t1: t0 + (h.time.length - 1) * HOUR, h: h.wave_height, p: h.wave_period };
-    }).catch(() => { swell = false; }).finally(() => { swellVersion++; fillCoast(); invalidate(); });
+      const t0 = Date.parse(`${j.hourly.time[0]}:00Z`);
+      let h = j.hourly.wave_height, p = j.hourly.wave_period;
+      const keep = w ? Math.round((t0 - w.t0) / HOUR) : 0; // hours the snapshot has from before the live window
+      if (keep > 0 && keep <= w.h.length) { h = w.h.slice(0, keep).concat(h); p = w.p.slice(0, keep).concat(p); setSwell(w.t0, h, p); }
+      else setSwell(t0, h, p);
+    }).catch(() => { if (w) setSwell(w.t0, w.h, w.p); else swell = false; }).finally(done);
 }
 function swellAt(t) {
   if (!swell) return null;
@@ -485,7 +511,7 @@ function fillCoast() {
   let imax = 0;
   for (let i = 1; i < swell.h.length; i++) if ((swell.h[i] ?? 0) > swell.h[imax]) imax = i;
   el.textContent = `${band} ${lead} it ${past ? "put" : "puts"} the waves at about ${fmtWave(w.h)}, ${Math.round(w.p)} seconds apart. `
-    + `Its biggest in the last three months and the week ahead: ${fmtWave(swell.h[imax])} on ${dfDay.format(swell.t0 + imax * HOUR)}.`;
+    + `Its biggest since ${dfDay.format(swell.t0)}, including the forecast ahead: ${fmtWave(swell.h[imax])} on ${dfDay.format(swell.t0 + imax * HOUR)}.`;
   if (activeStep === "swell" && mode === "story") STEPS.swell();
 }
 function describeWeather(rows) {
@@ -500,7 +526,8 @@ function describeWeather(rows) {
 // --------------------------------------------------------------------- init
 async function init() {
   const theme = () => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  [gauges, slrData] = await Promise.all([loadGauges(), fetch("data/slr.json").then((r) => r.json())]);
+  [gauges, slrData, snap] = await Promise.all([loadGauges(), fetch("data/slr.json").then((r) => r.json()),
+    fetch("data/cache.json").then((r) => r.json()).catch(() => ({}))]);
   gauges = gauges.filter((g) => g.navd != null);
   pillar = gauges.find((g) => g.id === COAST_ID);
   pillar.coast = true;
