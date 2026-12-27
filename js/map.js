@@ -30,6 +30,10 @@ export const PLACES = {
   sfo: { name: "SFO and Foster City", center: [-122.33, 37.6], zoom: 11.6, pitch: 50, bearing: -30 },
   alviso: { name: "Alviso and South Bay", center: [-122.02, 37.45], zoom: 11.8, pitch: 50, bearing: 10 },
   oakland: { name: "Oakland airport", center: [-122.22, 37.72], zoom: 12.4, pitch: 50, bearing: 60 },
+  coast: { name: "Open coast", center: [-122.47, 37.57], zoom: 10.5, pitch: 52, bearing: 62 },
+  pacifica: { name: "Pacifica", center: [-122.492, 37.632], zoom: 14.1, pitch: 58, bearing: 78 },
+  mossbeach: { name: "Moss Beach", center: [-122.516, 37.523], zoom: 14.3, pitch: 55, bearing: 60 },
+  halfmoonbay: { name: "Half Moon Bay", center: [-122.474, 37.5], zoom: 13.4, pitch: 55, bearing: 25 },
 };
 
 // The tide wave's two routes from the Golden Gate, as [lng, lat, gaugeId?].
@@ -63,7 +67,8 @@ export class BayMap {
     this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-left");
     this.map.scrollZoom.disable();
     this.ready = new Promise((res) => this.map.once("load", res));
-    this.map.once("load", () => el.querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show"));
+    this.tuck = () => el.querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show");
+    this.map.once("load", this.tuck);
     this.map.on("style.load", () => this._decorate());
     this.overlay = new deck.MapboxOverlay({ interleaved: true, layers: [] });
     this.map.addControl(this.overlay);
@@ -151,7 +156,10 @@ export class BayMap {
     const p = PLACES[key];
     if (!p) return;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    this.map.flyTo({ ...p, padding: this.padding(), duration: reduce ? 0 : 2600, essential: true, ...opts });
+    this.tuck(); // keep the map credits folded away; the (i) button opens them
+    // wide-area views need pulling back to fit a narrow phone screen
+    const zoom = p.zoom - (this.map.getContainer().clientWidth < 500 && p.zoom < 12 ? 0.7 : 0);
+    this.map.flyTo({ ...p, zoom, padding: this.padding(), duration: reduce ? 0 : 2600, essential: true, ...opts });
   }
 
   // ---- gauges -------------------------------------------------------------

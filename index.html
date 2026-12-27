@@ -103,6 +103,25 @@
     <p data-v="obsText">The orange line shows what NOAA's San Francisco gauge has actually measured over the last few days, next to the prediction.</p>
   </section>
 
+  <section class="step" data-step="coast">
+    <h2>Outside the Golden Gate, the tide meets the ocean</h2>
+    <p>Drive Highway 1 south from San Francisco through Pacifica to Half Moon Bay and you leave the Bay's sheltered water for the open Pacific. It is the same tide: at <strong>Pillar Point Harbor</strong> it peaks at <strong data-v="coastLevel"></strong> on <strong data-v="coastDate"></strong>, <strong data-v="coastLead"></strong> the Golden Gate.</p>
+    <p>Notice how little of the shore the map colours in. Most of this road sits on bluffs well above the still water, so out here the tide alone floods very little.</p>
+  </section>
+
+  <section class="step" data-step="swell">
+    <h2>On the coast, waves ride on top of the tide</h2>
+    <p>Winter storms far out in the Pacific send long swells at this shore. A king tide lifts every one of them about a foot higher, so waves reach seawalls, bluffs and stretches of Highway 1 that they normally break short of. The trouble comes when a big swell and a high tide arrive together, and the flood map cannot show it.</p>
+    <p><span data-v="swellText">The grey band at the foot of the chart is the forecast wave height offshore of Half Moon Bay.</span> <span class="wide-only">Taller means bigger waves.</span><span class="narrow-only">Darker means bigger waves.</span></p>
+    <p class="note">This is Pacifica's seafront. Wave heights come from a forecast model for open water, not a measurement at the beach, and they are not a road forecast.</p>
+  </section>
+
+  <section class="step" data-step="lows">
+    <h2>The same days bring the year's lowest tides</h2>
+    <p>A king tide is a bigger swing, not only a higher high. <strong data-v="lowLag"></strong> the peak, at <strong data-v="lowTime"></strong>, the water at Pillar Point drops to <strong data-v="lowLevel"></strong>, well below an ordinary low tide.</p>
+    <p>These minus tides uncover reef that stays underwater most of the year, which makes for the best tidepooling of the year at places like Fitzgerald Marine Reserve here in Moss Beach. Go while the tide is still falling, and check the waves first.</p>
+  </section>
+
   <section class="step" data-step="future">
     <h2>Today's king tide is tomorrow's ordinary tide</h2>
     <p>Sea level at San Francisco is rising. On NOAA's Intermediate scenario, the <em>everyday</em> high tide reaches the height of this season's king tide around <strong data-v="crossYear"></strong>. King tides by then will be that much higher again.</p>
@@ -113,7 +132,7 @@
     <h2>Explore it yourself</h2>
     <p>Pick any date, any gauge and any amount of sea level rise. Drag on the chart to move through time and switch between a day, a year and a century.</p>
     <p><button id="explore-btn" type="button" class="primary">Open the explorer</button></p>
-    <p class="note">Predictions are computed in your browser from NOAA's published tidal constituents. Observed levels, flood mapping and sea level scenarios are NOAA's. Elevation is from Mapzen terrain tiles; the basemap is OpenFreeMap and OpenStreetMap.</p>
+    <p class="note">Predictions are computed in your browser from NOAA's published tidal constituents. Observed levels, flood mapping and sea level scenarios are NOAA's. Wave forecasts are from Open-Meteo's marine model. Elevation is from Mapzen terrain tiles; the basemap is OpenFreeMap and OpenStreetMap.</p>
   </section>
 </main>
 <nav id="pager" aria-label="Story steps"><button type="button" id="prev-btn">‹ Back</button><span id="pager-count"></span><button type="button" id="next-btn">Next ›</button></nav>
@@ -153,6 +172,7 @@
     <div id="ro-date"></div>
     <div id="ro-level"><b></b><span></span></div>
     <div id="ro-sub"></div>
+    <div id="ro-swell"></div>
     <div id="ro-moon"></div>
   </div>
   <div id="chart-wrap">

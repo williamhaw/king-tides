@@ -36,7 +36,7 @@ export class Timeline {
   // ---- shared pieces ------------------------------------------------------
   _yAxis(y, unit) {
     const g = this.g.append("g").attr("class", "grid");
-    for (const v of y.ticks(4)) {
+    for (const v of y.ticks(this.h < 110 ? 2 : 4)) {
       g.append("line").attr("x1", M.l).attr("x2", this.w - M.r).attr("y1", y(v)).attr("y2", y(v));
       g.append("text").attr("x", M.l - 6).attr("y", y(v) + 3.5).attr("text-anchor", "end").text(v);
     }
@@ -60,7 +60,12 @@ export class Timeline {
     for (const v of P.values) { lo = Math.min(lo, v); hi = Math.max(hi, v + slr); }
     for (const o of d.obs || []) { lo = Math.min(lo, o.v); hi = Math.max(hi, o.v); }
     hi = Math.max(hi, S.gauge.mhhw + 0.1);
-    const y = (this.y = d3.scaleLinear([u(lo - 0.15), u(hi + 0.3)], [this.h - M.b, M.t]));
+    // On the open coast the wave forecast shares the time axis: its own small
+    // panel under the tide when there is room, a strip that darkens with wave height when not.
+    const sw = ctx.swellSeries(d.t0, d.t1), base = this.h - M.b;
+    const panel = sw && this.h >= 125 ? Math.round((base - M.t) * 0.26) : 0;
+    const bot = base - (panel ? panel + 10 : sw ? 7 : 0);
+    const y = (this.y = d3.scaleLinear([u(lo - 0.15), u(hi + 0.3)], [bot, M.t]));
     this._yAxis(y);
 
     const off = ctx.tzOffset(d.t0);
@@ -72,7 +77,7 @@ export class Timeline {
     }
     const pts = (add) => d3.range(n).map((i) => [x(P.t0 + i * P.step), y(u(P.values[i] + add))]);
     const line = d3.line();
-    this.g.append("path").attr("class", "pred-area").attr("d", d3.area().y0(this.h - M.b)(pts(slr)));
+    this.g.append("path").attr("class", "pred-area").attr("d", d3.area().y0(bot)(pts(slr)));
     if (slr > 0.005) this.g.append("path").attr("class", "pred-base").attr("d", line(pts(0)));
     this._ref(y, u(S.gauge.mhhw), "Average high tide today");
     if (S.gauge.minorFlood) this._ref(y, u(S.gauge.minorFlood), "NOAA minor flood level", "ref-extra", "end");
@@ -85,6 +90,19 @@ export class Timeline {
     }
     const legend = [["var(--series-1)", slr > 0.005 ? `Predicted + ${ctx.fmtLen(slr)} sea level rise` : "Predicted"]];
     if (d.obs?.length) legend.push(["var(--series-2)", "Observed"]);
+    if (sw) {
+      legend.push(["var(--ink-2)", "Waves offshore, forecast model"]);
+      if (panel) {
+        const top = base - panel, max = Math.max(3, d3.max(sw, (r) => r.h));
+        const ys = d3.scaleLinear([0, max], [base, top + 2]), sp = sw.map((r) => [x(r.t), ys(r.h)]);
+        this.g.append("path").attr("class", "swell-area").attr("d", d3.area().y0(base)(sp));
+        this.g.append("path").attr("class", "swell").attr("d", line(sp));
+        this.g.append("text").attr("x", M.l - 6).attr("y", top + 6).attr("text-anchor", "end").text(Math.round(u(max)));
+        this.g.append("text").attr("x", M.l + 4).attr("y", top + 7).text(`Waves, ${S.units}`);
+      } else {
+        for (const r of sw) this.g.append("rect").attr("class", "swell-strip").attr("shape-rendering", "crispEdges").attr("x", Math.round(x(r.t - 1800e3))).attr("y", base - 5).attr("width", Math.round(x(r.t + 1800e3)) - Math.round(x(r.t - 1800e3))).attr("height", 5).attr("opacity", 0.08 + 0.8 * Math.min(1, r.h / 5));
+      }
+    }
     ctx.setHead(`${S.gauge.name}, ${S.units} above MLLW`, legend);
     this.valueAt = (t) => S.gauge.level(t) + slr;
     this.el.setAttribute("aria-label", `Line chart of predicted water level at ${S.gauge.name} over three days.`);
@@ -200,7 +218,8 @@ export class Timeline {
     let html, py;
     if (this.scale === "day") {
       const lv = this.valueAt(v);
-      html = `${ctx.fmtTime(v)}<br><b>${ctx.fmtLevel(lv)}</b>`; py = this.y(ctx.toUnit(lv));
+      const wv = S.gauge.coast ? ctx.swellAt(v) : null;
+      html = `${ctx.fmtTime(v)}<br><b>${ctx.fmtLevel(lv)}</b>${wv ? `<br>waves <b>${ctx.fmtWave(wv.h)}</b>` : ""}`; py = this.y(ctx.toUnit(lv));
     } else if (this.scale === "year") {
       const d = this.yearD, i = Math.max(0, Math.min(d.days - 1, Math.floor((v - d.t0) / DAY)));
       html = `${ctx.fmtDay(d.times[i])}<br>highest tide <b>${ctx.fmtLevel(d.values[i] + S.slr)}</b>`; py = this.y(ctx.toUnit(d.values[i] + S.slr));

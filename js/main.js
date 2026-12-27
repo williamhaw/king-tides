@@ -29,6 +29,7 @@ const localYear = (t) => local(t).getUTCFullYear();
 const dfDay = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" });
 const dfLong = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric" });
 const dfTime = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+const dfHour = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
 const fmtDay = (t) => dfDay.format(t), fmtTime = (t) => dfTime.format(t);
 
 // -------------------------------------------------------------------- state
@@ -36,12 +37,14 @@ const S = {
   time: NOW, slr: 0, scale: "day", gauge: null, flood: "fill", units: "ft", scenario: "Intermediate",
   decadeView: "levels", year: localYear(NOW), playing: false, columns: true, space: true,
 };
-let gauges, sf, slrData, king, bayMap, space, chart, century;
+let gauges, sf, pillar, coast, slrData, king, bayMap, space, chart, century;
+const COAST_ID = "9414131"; // Pillar Point Harbor, the open-coast gauge
 let mode = "story";
 const NOW_YEAR = localYear(NOW);
 
 const toUnit = (m) => (S.units === "ft" ? m / FT : m);
 const unit = () => (S.units === "ft" ? "feet" : "metres");
+const fmtWave = (m) => (S.units === "ft" ? `${Math.round(m / FT)} ft` : `${m.toFixed(1)} m`);
 const fmtLevel = (m) => `${toUnit(m).toFixed(S.units === "ft" ? 1 : 2)} ${S.units}`;
 function fmtLen(m) {
   if (S.units === "m") return `${m.toFixed(2)} m`;
@@ -122,6 +125,30 @@ function dayData() {
   return { t0, t1, pred: dayData.pred, obs: Math.abs(S.slr) < 0.005 ? observed(S.gauge, t0, t1) : null };
 }
 
+// Wave forecast for open water off Half Moon Bay (Open-Meteo marine model).
+// It only reaches from about three months back to a week ahead.
+const BIG_WAVES = 3; // metres; this page's own rule of thumb for "big"
+let swell = null, swellVersion = 0; // null = loading, false = unavailable
+function loadSwell() {
+  fetch("https://marine-api.open-meteo.com/v1/marine?latitude=37.5&longitude=-122.55&hourly=wave_height,wave_period&past_days=92&forecast_days=8&timezone=GMT")
+    .then((r) => r.json()).then((j) => {
+      const h = j.hourly, t0 = Date.parse(`${h.time[0]}:00Z`);
+      swell = { t0, t1: t0 + (h.time.length - 1) * HOUR, h: h.wave_height, p: h.wave_period };
+    }).catch(() => { swell = false; }).finally(() => { swellVersion++; fillCoast(); invalidate(); });
+}
+function swellAt(t) {
+  if (!swell) return null;
+  const i = (t - swell.t0) / HOUR, a = Math.floor(i), b = Math.min(a + 1, swell.h.length - 1);
+  if (i < 0 || a >= swell.h.length || swell.h[a] == null || swell.h[b] == null) return null;
+  return { h: swell.h[a] + (swell.h[b] - swell.h[a]) * (i - a), p: swell.p[a] };
+}
+function swellSeries(t0, t1) {
+  if (!swell || !S.gauge.coast) return null;
+  const rows = [];
+  for (let t = Math.ceil(t0 / HOUR) * HOUR; t <= t1; t += HOUR) { const v = swellAt(t); if (v) rows.push({ t, h: v.h }); }
+  return rows.length > 1 ? rows : null;
+}
+
 async function buildCentury() {
   const years = [], max = [], maxT = [], daily = [];
   for (let y = 2000; y <= 2100; y++) {
@@ -164,11 +191,15 @@ function render() {
   const sub = $("#ro-sub");
   sub.textContent = `${fmtLen(Math.abs(above))} ${above >= 0 ? "above" : "below"} average high tide` + (S.slr > 0.005 ? ` · with ${fmtLen(S.slr)} of sea level rise` : "");
   sub.classList.toggle("above", above >= 0);
+  const wv = g.coast ? swellAt(tEff) : null, bigNow = !!wv && wv.h >= BIG_WAVES && above > -0.3;
+  text("#ro-swell", !g.coast || swell === null ? "" : !wv ? "No wave forecast for this date"
+    : `Waves ${fmtWave(wv.h)}, ${Math.round(wv.p)} s apart offshore${bigNow ? " · big waves on a high tide" : ""}`);
+  $("#ro-swell").classList.toggle("big", bigNow);
   const pull = Math.round((s.moonPull - 1) * 100);
   text("#ro-moon", `${phaseName(s.elong)} · Moon's pull ${pull >= 0 ? "+" : "−"}${Math.abs(pull)}% vs average`);
 
   // chart
-  const key = [S.scale, g.id, S.units, Math.round(S.slr * 200), S.scenario, S.decadeView, obsVersion,
+  const key = [S.scale, g.id, S.units, Math.round(S.slr * 200), S.scenario, S.decadeView, obsVersion, swellVersion,
     S.scale === "day" ? localMidnight(S.time) : S.scale === "year" ? seasonStart(S.time) : ""].join("|");
   if (key !== chartKey) { chartKey = key; chart.draw(); } else chart.cursor();
 
@@ -307,6 +338,9 @@ const STEPS = {
   flood: () => { base({ place: "manzanita" }); animate(sweep(king.t - 3 * HOUR, king.t + 3 * HOUR), 9000, { yoyo: true }); },
   official: () => base({ place: "hwy37", flood: "both" }),
   weather: () => base({ place: "bay", state: { time: Date.now() } }),
+  coast: () => { const t = coast.king.t; base({ place: "coast", state: { gauge: pillar, time: t } }); animate(sweep(t - 6 * HOUR, t + 6 * HOUR), 16000); },
+  swell: () => { const t = coast.focus; base({ place: "pacifica", state: { gauge: pillar, time: t } }); animate(sweep(t - 9 * HOUR, t + 9 * HOUR), 20000); },
+  lows: () => { base({ place: "mossbeach", state: { gauge: pillar, time: coast.king.t } }); animate(sweep(coast.king.t, coast.low.t), 9000, { yoyo: true }); },
   future: () => {
     base({ place: "sfo", scale: "decades" });
     S.decadeView = "levels"; pressed("#decade-seg", "levels");
@@ -386,6 +420,43 @@ function fillStory() {
   set("kingSunPull", `${Math.round((s.sunPull / 0.46 - 1) * 100)}%`);
   const cy = crossYear();
   set("crossYear", cy ? Math.round(cy) : "after 2150");
+
+  // open coast: Pillar Point's own highest tide of the season and the low that goes with it
+  const ck = yearFor(pillar, NOW).king;
+  const near = (list, t) => list.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
+  const sfHigh = near(sf.extremes(ck.t - 5 * HOUR, ck.t + 5 * HOUR).filter((e) => e.high), ck.t);
+  const low = pillar.extremes(ck.t - 14 * HOUR, ck.t + 14 * HOUR).filter((e) => !e.high).sort((a, b) => a.level - b.level)[0];
+  coast = { king: ck, low, focus: coast?.focus ?? ck.t };
+  const lead = sfHigh.t - ck.t;
+  set("coastLevel", fmtLevel(ck.level));
+  set("coastDate", dfLong.format(ck.t));
+  set("coastLead", Math.abs(lead) < 10 * 60e3 ? "at about the same time as" : `${fmtDuration(Math.abs(lead))} ${lead > 0 ? "before" : "after"}`);
+  const lag = fmtDuration(Math.abs(low.t - ck.t));
+  set("lowLag", `${lag[0].toUpperCase()}${lag.slice(1)} ${low.t > ck.t ? "after" : "before"}`);
+  set("lowTime", dfHour.format(low.t));
+  set("lowLevel", fmtLevel(low.level));
+  fillCoast();
+}
+function fillCoast() {
+  const el = $('[data-v="swellText"]');
+  if (!coast || swell === null) return;
+  if (!swell) { coast.focus = coast.king.t; el.textContent = "The wave forecast is unavailable right now, so the chart shows the tide alone."; return; }
+  const band = "The grey band at the foot of the chart is the forecast wave height in open water off Half Moon Bay.";
+  // Use the season's highest tide if the forecast covers it, otherwise the highest tide it does cover from now on.
+  let t = coast.king.t, lead = `At this season's highest tide, on ${dfLong.format(t)},`;
+  if (!swellAt(t)) {
+    const highs = pillar.extremes(Date.now(), swell.t1).filter((e) => e.high).sort((a, b) => b.level - a.level);
+    if (!highs.length) { el.textContent = band; return; }
+    t = highs[0].t;
+    lead = `The forecast only reaches a week ahead, so the chart shows the highest tide in that window, on ${dfLong.format(t)}, when`;
+  }
+  coast.focus = t;
+  const w = swellAt(t), past = t < Date.now();
+  let imax = 0;
+  for (let i = 1; i < swell.h.length; i++) if ((swell.h[i] ?? 0) > swell.h[imax]) imax = i;
+  el.textContent = `${band} ${lead} it ${past ? "put" : "puts"} the waves at about ${fmtWave(w.h)}, ${Math.round(w.p)} seconds apart. `
+    + `Its biggest in the last three months and the week ahead: ${fmtWave(swell.h[imax])} on ${dfDay.format(swell.t0 + imax * HOUR)}.`;
+  if (activeStep === "swell" && mode === "story") STEPS.swell();
 }
 function describeWeather(rows) {
   const el = $('[data-v="obsText"]');
@@ -401,6 +472,8 @@ async function init() {
   const theme = () => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   [gauges, slrData] = await Promise.all([loadGauges(), fetch("data/slr.json").then((r) => r.json())]);
   gauges = gauges.filter((g) => g.navd != null);
+  pillar = gauges.find((g) => g.id === COAST_ID);
+  pillar.coast = true;
   sf = gauges.find((g) => g.id === "9414290");
   S.gauge = sf;
   king = yearFor(sf, NOW).king;
@@ -412,7 +485,7 @@ async function init() {
   space.shiftPx = (w) => (mode === "story" && w > 760 ? (470 + (w - 290)) / 2 - w / 2 + 20 : 0);
   const ctx = {
     S, sf, king, toUnit, unit, fmtLevel, fmtLen, fmtDay, fmtTime, tzOffset, dayData, slrRel, crossYear, floodDays,
-    yearData: () => yearFor(S.gauge, S.time), century: () => century, pickTime, pickYear,
+    yearData: () => yearFor(S.gauge, S.time), century: () => century, pickTime, pickYear, swellSeries, swellAt, fmtWave,
     setHead(title, legend) {
       $("#chart-title").textContent = title;
       $("#chart-legend").innerHTML = legend.map(([c, l]) => `<span>${c ? `<i style="border-color:${c}"></i>` : ""}${l}</span>`).join("");
@@ -453,6 +526,7 @@ async function init() {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { bayMap.setTheme(theme()); space.setTheme(theme()); invalidate(); });
 
   fillStory();
+  loadSwell();
   observed(sf, localMidnight(Date.now()) - DAY, localMidnight(Date.now()) + 2 * DAY);
   base({ place: null });
   watchSteps();

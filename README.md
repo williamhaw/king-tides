@@ -27,7 +27,7 @@ Push this folder to a GitHub repository, then in the repository's Settings → P
 | `js/space.js` | three.js Earth, Moon and Sun diagram |
 | `js/charts.js` | The day, year and century timeline (d3) |
 | `js/main.js` | State, story steps, explorer controls |
-| `data/stations.json` | Constituents, datums and flood levels for nine Bay Area NOAA gauges |
+| `data/stations.json` | Constituents, datums and flood levels for ten Bay Area NOAA gauges, including Pillar Point Harbor on the open coast |
 | `data/slr.json` | NOAA 2022 sea level scenarios for San Francisco |
 | `vendor/tide-predictor.js` | [Neaps tide-predictor](https://github.com/openwatersio/neaps) 0.11.0 (MIT), used for astronomical arguments and nodal corrections |
 | `tools/fetch_stations.py` | Re-downloads `data/stations.json` from NOAA |
@@ -36,6 +36,7 @@ Push this folder to a GitHub repository, then in the repository's Settings → P
 
 - **Predictions** are computed in the browser from NOAA's published constituents. Checked against NOAA's own predictions for December 2026 and January 2045, highs and lows agree to within about 5 cm and 4 minutes.
 - **Observed water levels** are fetched live from the NOAA CO-OPS Data API. If that fails the page shows predictions only.
+- **Wave heights** on the open coast are fetched live from Open-Meteo's marine forecast model for a point off Half Moon Bay. They cover roughly the last three months and the next week, describe open water rather than the beach, and are not a road or surf forecast. If the fetch fails the coast steps show the tide alone.
 - **Elevation flood fill** colours ground lower than the water level at the selected gauge, using Mapzen terrain tiles. It ignores levees, tide gates and whether water can reach a place, and it applies one gauge's water level to the whole map. It is illustrative, not a flood forecast.
 - **NOAA overlay** shows the Sea Level Rise Viewer layer nearest to the selected water level, in half-foot steps above average high tide (MHHW).
 - **Sea level rise** is added on top of today's tides, measured from the current year on the chosen NOAA 2022 scenario. Tidal datums are the 1983-2001 epoch.

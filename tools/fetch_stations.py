@@ -7,7 +7,7 @@ STATIONS = [
     ("9415020", "Point Reyes"), ("9414290", "San Francisco"), ("9414806", "Sausalito"),
     ("9414750", "Alameda"), ("9414523", "Redwood City"), ("9414575", "Coyote Creek"),
     ("9414863", "Richmond"), ("9415056", "Pinole Point"), ("9415102", "Martinez"),
-    ("9415144", "Port Chicago"),
+    ("9415144", "Port Chicago"), ("9414131", "Pillar Point"),
 ]
 
 def get(path):
