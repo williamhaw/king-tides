@@ -44,3 +44,7 @@ Push this folder to a GitHub repository, then in the repository's Settings → P
 - The Sun and Moon diagram compresses distances and exaggerates their changes so they are visible.
 
 Libraries load from unpkg: MapLibre GL JS, deck.gl, d3 and three.js. Basemap by OpenFreeMap and OpenStreetMap contributors.
+
+## Licence
+
+The code in this repository is released under the [MIT licence](LICENSE). The vendored tide library in `vendor/` keeps its own MIT licence, and the data, map tiles and forecasts belong to the sources listed above.
