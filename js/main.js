@@ -435,6 +435,10 @@ function fillStory() {
   set("lowLag", `${lag[0].toUpperCase()}${lag.slice(1)} ${low.t > ck.t ? "after" : "before"}`);
   set("lowTime", dfHour.format(low.t));
   set("lowLevel", fmtLevel(low.level));
+  // when the falling tide before that low passes 1 ft, the level the reserve suggests for tidepooling
+  let tw = low.t;
+  while (tw > low.t - 8 * HOUR && pillar.level(tw) < 0.3048) tw -= 2 * 60e3;
+  set("lowWindow", dfHour.format(tw));
   fillCoast();
 }
 function fillCoast() {
