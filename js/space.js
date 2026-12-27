@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { MOON_MEAN_KM } from "./tide.js";
 
 const RAD = Math.PI / 180;
-const TEX = "https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/";
+const TEX = "vendor/textures/";
 const MOON_R = 4, MOON_EXAG = 3.2; // scene radius of the mean orbit; exaggeration of distance changes
 const SUN_R = 7.3, SUN_EXAG = 8;
 const J2000 = Date.UTC(2000, 0, 1, 12);

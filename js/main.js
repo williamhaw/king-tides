@@ -37,7 +37,7 @@ const S = {
   time: NOW, slr: 0, scale: "day", gauge: null, flood: "fill", units: "ft", scenario: "Intermediate",
   decadeView: "levels", year: localYear(NOW), playing: false, columns: true, space: true,
 };
-let gauges, sf, pillar, coast, slrData, king, bayMap, space, chart, century;
+let gauges, sf, pillar, coast, slrData, king, kings = [], bayMap, space, chart, century;
 const COAST_ID = "9414131"; // Pillar Point Harbor, the open-coast gauge
 let mode = "story";
 const NOW_YEAR = localYear(NOW);
@@ -99,6 +99,28 @@ function yearFor(g, t) {
   if (yearCache.size > 40) yearCache.clear();
   yearCache.set(key, d);
   return d;
+}
+
+// The winter's king tides: the three highest fortnightly peaks between November and February.
+function seasonKings(g, t) {
+  const d = yearFor(g, t), peaks = [];
+  for (let i = 0; i < d.days; i++) {
+    const m = local(d.times[i]).getUTCMonth();
+    if (m > 1 && m < 10) continue;
+    let top = true;
+    for (let j = Math.max(0, i - 10); j <= Math.min(d.days - 1, i + 10); j++) if (d.values[j] > d.values[i]) { top = false; break; }
+    if (top) peaks.push({ t: d.times[i], level: d.values[i] });
+  }
+  return peaks.sort((a, b) => b.level - a.level).slice(0, 3).sort((a, b) => a.t - b.t);
+}
+function selectKing(i) {
+  king = kings[i];
+  for (const el of document.querySelectorAll(".kings-seg")) pressed(`#${el.id}`, i);
+  fillStory();
+  chartKey = "";
+  if (mode === "story") { if (activeStep) STEPS[activeStep](); }
+  else { S.slr = 0; pickTime(king.t); }
+  invalidate();
 }
 
 const obsCache = new Map();
@@ -405,6 +427,10 @@ function fillStory() {
   set("kingLevel", fmtLevel(king.level));
   set("kingDate", dfLong.format(king.t));
   set("kingAbove", fmtLen(king.level - sf.mhhw));
+  set("kingTime", dfHour.format(king.t));
+  const away = Math.round((localMidnight(king.t) - localMidnight(NOW)) / DAY);
+  set("kingWhen", away === 0 ? "That is today." : away === 1 ? "That is tomorrow." : away === -1 ? "That was yesterday."
+    : away > 0 ? `That is ${away} days away.` : `That was ${-away} days ago.`);
   const peak = (id) => {
     const g = gauges.find((x) => x.id === id);
     return g.extremes(king.t - HOUR, king.t + 5 * HOUR).filter((e) => e.high).sort((a, b) => b.level - a.level)[0];
@@ -421,12 +447,12 @@ function fillStory() {
   const cy = crossYear();
   set("crossYear", cy ? Math.round(cy) : "after 2150");
 
-  // open coast: Pillar Point's own highest tide of the season and the low that goes with it
-  const ck = yearFor(pillar, NOW).king;
+  // open coast: Pillar Point's highest tide of the same king tide and the low that goes with it
+  const ck = pillar.extremes(king.t - 36 * HOUR, king.t + 36 * HOUR).filter((e) => e.high).sort((a, b) => b.level - a.level)[0];
   const near = (list, t) => list.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
   const sfHigh = near(sf.extremes(ck.t - 5 * HOUR, ck.t + 5 * HOUR).filter((e) => e.high), ck.t);
   const low = pillar.extremes(ck.t - 14 * HOUR, ck.t + 14 * HOUR).filter((e) => !e.high).sort((a, b) => a.level - b.level)[0];
-  coast = { king: ck, low, focus: coast?.focus ?? ck.t };
+  coast = { king: ck, low, focus: ck.t };
   const lead = sfHigh.t - ck.t;
   set("coastLevel", fmtLevel(ck.level));
   set("coastDate", dfLong.format(ck.t));
@@ -447,7 +473,7 @@ function fillCoast() {
   if (!swell) { coast.focus = coast.king.t; el.textContent = "The wave forecast is unavailable right now, so the chart shows the tide alone."; return; }
   const band = "The grey band at the foot of the chart is the forecast wave height in open water off Half Moon Bay.";
   // Use the season's highest tide if the forecast covers it, otherwise the highest tide it does cover from now on.
-  let t = coast.king.t, lead = `At this season's highest tide, on ${dfLong.format(t)},`;
+  let t = coast.king.t, lead = `At this king tide's peak, on ${dfLong.format(t)},`;
   if (!swellAt(t)) {
     const highs = pillar.extremes(Date.now(), swell.t1).filter((e) => e.high).sort((a, b) => b.level - a.level);
     if (!highs.length) { el.textContent = band; return; }
@@ -480,7 +506,9 @@ async function init() {
   pillar.coast = true;
   sf = gauges.find((g) => g.id === "9414290");
   S.gauge = sf;
-  king = yearFor(sf, NOW).king;
+  kings = seasonKings(sf, NOW);
+  const next = kings.findIndex((k) => k.t > NOW - 36 * HOUR); // the one coming up, or the last one once all have passed
+  king = kings[next < 0 ? kings.length - 1 : next];
   S.time = king.t;
 
   bayMap = new BayMap($("#map"), { theme: theme(), gauges, onGauge: (g) => { setGauge(g); }, padding: mapPadding });
@@ -488,7 +516,7 @@ async function init() {
   space.setTheme(theme());
   space.shiftPx = (w) => (mode === "story" && w > 760 ? (470 + (w - 290)) / 2 - w / 2 + 20 : 0);
   const ctx = {
-    S, sf, king, toUnit, unit, fmtLevel, fmtLen, fmtDay, fmtTime, tzOffset, dayData, slrRel, crossYear, floodDays,
+    S, sf, get king() { return king; }, kings, toUnit, unit, fmtLevel, fmtLen, fmtDay, fmtTime, tzOffset, dayData, slrRel, crossYear, floodDays,
     yearData: () => yearFor(S.gauge, S.time), century: () => century, pickTime, pickYear, swellSeries, swellAt, fmtWave,
     setHead(title, legend) {
       $("#chart-title").textContent = title;
@@ -510,7 +538,12 @@ async function init() {
     const noon = Date.UTC(y, m - 1, d, 20);
     pickTime(S.gauge.dailyMax(localMidnight(noon), 1).times[0]);
   });
-  $("#king-btn").addEventListener("click", () => pickTime(yearFor(S.gauge, S.time).king.t));
+  const dfShort = new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" });
+  for (const el of document.querySelectorAll(".kings-seg")) {
+    el.innerHTML = kings.map((k, i) => `<button type="button" data-v="${i}" title="${dfLong.format(k.t)}, ${localYear(k.t)}">${dfShort.format(k.t)}</button>`).join("");
+    seg(`#${el.id}`, (v) => selectKing(+v));
+    pressed(`#${el.id}`, kings.indexOf(king));
+  }
   $("#now-btn").addEventListener("click", () => { S.slr = 0; pickTime(Date.now()); });
   $("#places").innerHTML = Object.entries(PLACES).filter(([k]) => k !== "wave").map(([k, p]) => `<button type="button" data-v="${k}">${p.name}</button>`).join("");
   seg("#places", (v) => bayMap.flyTo(v));
@@ -536,6 +569,6 @@ async function init() {
   watchSteps();
   invalidate();
   $("#loading").classList.add("done");
-  window.__kt = { S, bayMap, pickTime, pickYear, setMode, setScale, setFlood, invalidate };
+  window.__kt = { S, bayMap, pickTime, pickYear, setMode, setScale, setFlood, invalidate, kings, selectKing };
 }
 init().catch((e) => { console.error(e); $("#loading").textContent = "Something went wrong loading the page. Check the console."; });

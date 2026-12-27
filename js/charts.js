@@ -117,28 +117,39 @@ export class Timeline {
     const top = Math.max(ext[1] + slr, S.gauge.minorFlood ?? 0);
     const y = (this.y = d3.scaleLinear([u(ext[0] - 0.08), u(top + 0.22)], [this.h - M.b, M.t + 14]));
     this._yAxis(y);
+    const tight = this.w < 480; // phone width: fewer month labels, shorter line labels, king tide named in the title
     for (let m = 0; m < 12; m++) {
       const dt = new Date(d.t0); dt.setUTCMonth(dt.getUTCMonth() + m);
       const t = dt.getTime(), mid = t + 15 * DAY;
       this.g.append("line").attr("class", "axis-line").attr("x1", x(t)).attr("x2", x(t)).attr("y1", this.h - M.b).attr("y2", this.h - M.b + 4);
-      this._xLabel(x(mid), new Date(mid).toLocaleString("en-US", { month: "short", timeZone: "UTC" }) + (dt.getUTCMonth() === 0 ? ` ’${String(dt.getUTCFullYear()).slice(2)}` : ""));
+      if (tight && m % 2) continue;
+      this._xLabel(x(mid), new Date(mid).toLocaleString("en-US", { month: "short", timeZone: "UTC" }) + (dt.getUTCMonth() === 0 && !tight ? ` ’${String(dt.getUTCFullYear()).slice(2)}` : ""));
     }
     // moon row: filled = new moon, open = full moon, pink tick = Moon closest
     for (const m of d.moons) this.g.append("circle").attr("class", m.isNew ? "moon-new" : "moon-full").attr("cx", x(m.t)).attr("cy", M.t + 2).attr("r", 3);
     for (const p of d.perigees) this.g.append("rect").attr("class", "perigee").attr("x", x(p) - 1).attr("y", M.t + 8).attr("width", 2).attr("height", 6).attr("rx", 1);
     const pts = (add) => d3.range(d.days).map((i) => [x(d.times[i]), y(u(d.values[i] + add))]);
     if (slr > 0.005) this.g.append("path").attr("class", "pred-base").attr("d", d3.line()(pts(0)));
-    this._ref(y, u(S.gauge.mhhw), "Average high tide today");
-    if (S.gauge.minorFlood) this._ref(y, u(S.gauge.minorFlood), "NOAA minor flood level", "ref-extra", "end");
+    this._ref(y, u(S.gauge.mhhw), tight ? "Average high" : "Average high tide today");
+    if (S.gauge.minorFlood) this._ref(y, u(S.gauge.minorFlood), tight ? "Minor flood level" : "NOAA minor flood level", "ref-extra", "end");
     this.g.append("path").attr("class", "pred").attr("d", d3.line()(pts(slr)));
-    const k = d.king;
-    this.g.append("circle").attr("class", "king-dot").attr("cx", x(k.t)).attr("cy", y(u(k.level + slr))).attr("r", 5);
+    // the winter's king tides at this gauge; the chosen one is filled and labelled
+    let k = d.king;
+    for (const kt of ctx.kings) {
+      const i = Math.floor((kt.t - d.t0) / DAY);
+      if (i < 0 || i >= d.days) continue;
+      const on = kt === ctx.king;
+      if (on) k = { t: d.times[i], level: d.values[i] };
+      this.g.append("circle").attr("class", on ? "king-dot" : "king-dot other").attr("cx", x(d.times[i])).attr("cy", y(u(d.values[i] + slr))).attr("r", on ? 5 : 4);
+    }
+    if (k === d.king) this.g.append("circle").attr("class", "king-dot").attr("cx", x(k.t)).attr("cy", y(u(k.level + slr))).attr("r", 5);
     const right = x(k.t) < this.w - 190;
-    this.g.append("text").attr("class", "lbl-strong").attr("x", x(k.t) + (right ? 9 : -9)).attr("y", y(u(k.level + slr)) - 5)
-      .attr("text-anchor", right ? "start" : "end").text(`Highest: ${ctx.fmtDay(k.t)}, ${ctx.fmtLevel(k.level + slr)}`);
-    ctx.setHead(`${S.gauge.name} daily high, ${S.units} above MLLW`, [["var(--series-1)", "Predicted"], [null, "● new ○ full moon"], ["var(--extra)", "Moon closest"]]);
+    const kText = `${ctx.fmtDay(k.t)}, ${ctx.fmtLevel(k.level + slr)}`;
+    if (!tight) this.g.append("text").attr("class", "lbl-strong").attr("x", x(k.t) + (right ? 9 : -9)).attr("y", y(u(k.level + slr)) - 7)
+      .attr("text-anchor", right ? "start" : "end").text(kText);
+    ctx.setHead(tight ? `Daily high, ${S.units} · ● ${kText}` : `${S.gauge.name} daily high, ${S.units} above MLLW`, [["var(--series-1)", "Predicted"], [null, "● new ○ full moon"], ["var(--extra)", "Moon closest"]]);
     this.yearD = d;
-    this.el.setAttribute("aria-label", `Line chart of the highest predicted tide of each day over one year at ${S.gauge.name}. The highest is ${ctx.fmtLevel(k.level)} on ${ctx.fmtDay(k.t)}.`);
+    this.el.setAttribute("aria-label", `Line chart of the highest predicted tide of each day over one year at ${S.gauge.name}. The marked king tide is ${ctx.fmtLevel(k.level)} on ${ctx.fmtDay(k.t)}.`);
   }
 
   // ---- century: sea level rise on top of the tides' own long cycles --------
@@ -168,7 +179,7 @@ export class Timeline {
     this._yAxis(y);
     const line = (arr) => d3.line()(arr.map((v, i) => [x(c.years[i]), y(u(v))]));
     this.g.append("path").attr("class", "pred-base").attr("d", line(c.max));
-    this._ref(y, u(ctx.king.level), `This season's king tide, ${ctx.fmtLevel(ctx.king.level)}`, "ref-extra");
+    this._ref(y, u(ctx.king.level), `King tide of ${ctx.fmtDay(ctx.king.t)}, ${ctx.fmtLevel(ctx.king.level)}`, "ref-extra");
     this.g.append("path").attr("class", "everyday").attr("d", line(every));
     this.g.append("path").attr("class", "pred").attr("d", line(topSeries));
     const cross = ctx.crossYear();

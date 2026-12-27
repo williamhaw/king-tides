@@ -43,7 +43,7 @@ Push this folder to a GitHub repository, then in the repository's Settings → P
 - **Flood days** in the century chart count days when the predicted tide alone, plus sea level rise, passes NOAA's minor flood level. Weather is not included, so real counts today are higher.
 - The Sun and Moon diagram compresses distances and exaggerates their changes so they are visible.
 
-Libraries load from unpkg: MapLibre GL JS, deck.gl, d3 and three.js. Basemap by OpenFreeMap and OpenStreetMap contributors.
+Libraries are bundled in `vendor/` (see `vendor/README.md`): MapLibre GL JS, deck.gl, d3 and three.js. Basemap by OpenFreeMap and OpenStreetMap contributors.
 
 ## Licence
 
